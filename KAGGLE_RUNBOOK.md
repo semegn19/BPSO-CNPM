@@ -31,44 +31,58 @@ Run jobs in this order on every account so that if weekly Kaggle GPU hours run s
 
 ## 2. Kaggle Notebook Setup
 
-On each Kaggle account, create a notebook with:
-* **Accelerator:** `GPU P100` or `GPU T4 x2` (the training script uses single-GPU CUDA cleanly on both).
-* **Internet:** **ON** (required for `git clone` and `torchvision` dataset downloads).
+On each Kaggle account, create a notebook and configure the **right sidebar -> Session options**:
+* **Accelerator:** Select **`GPU P100`** or **`GPU T4 x2`** (not `None`). If this is `None`, `nvidia-smi: command not found` and `torch.cuda.is_available() == False` will happen.
+* **Internet:** Toggle **ON** (required for `git clone` and downloading CIFAR-100 / STL-10; if Internet is OFF you will get `Could not resolve host: github.com`).
+  * *Note:* Kaggle requires **Account Settings -> Phone verification** before allowing Internet ON. If an account cannot enable Internet, zip the repo + pre-downloaded `data/` locally, upload as a private Kaggle Dataset, add via **Add Input**, and run `!cp -r /kaggle/input/<dataset-name>/* .` instead of `git clone`.
 * **Run mode:** Prefer **Save & Run All (Save Version)** for unattended background runs (up to **12 hours** per session, **~30 GPU hours/week** per account).
 
-### Cell 1 — Clone Repo & Verify GPU
-*(Run directly from `/kaggle/working`—no `cd` needed. We move `.git` from `/tmp` because Kaggle's `/kaggle/working` already contains `.virtual_documents/`, which makes `git clone ... .` fail.)*
+### Cell 1A — Verify GPU (Python cell)
 ```python
 import torch
 assert torch.cuda.is_available(), (
     "NO GPU DETECTED! In Kaggle right sidebar -> Session options -> Accelerator, "
-    "select GPU P100 or GPU T4 x2 (note: 'nvidia-smi: command not found' also means GPU is OFF)."
+    "select GPU P100 or GPU T4 x2."
 )
 print("GPU:", torch.cuda.get_device_name(0), "| torch:", torch.__version__, "| cuda:", torch.version.cuda)
 ```
+
+### Cell 1B — Clone Repo Into `/kaggle/working` (Bash cell, no `cd` needed)
+*(Kaggle's `/kaggle/working/` always has a hidden `.virtual_documents/` folder, which makes `git clone ... .` fail. Cloning into `/tmp` and moving `.git` avoids that error and never deletes untracked `checkpoints/`, `logs/`, or `snapshots/`.)*
 ```bash
-!rm -rf /tmp/BPSO-CNPM .git && git clone https://github.com/semegn19/BPSO-CNPM.git /tmp/BPSO-CNPM && mv /tmp/BPSO-CNPM/.git . && git reset --hard HEAD && rm -rf /tmp/BPSO-CNPM
-!git rev-parse --short HEAD
-!pip install -q pyyaml
+%%bash
+set -e
+rm -rf /tmp/BPSO-CNPM .git
+git clone https://github.com/semegn19/BPSO-CNPM.git /tmp/BPSO-CNPM
+mv /tmp/BPSO-CNPM/.git .
+git reset --hard HEAD
+rm -rf /tmp/BPSO-CNPM
+git rev-parse --short HEAD
+pip install -q pyyaml
 ```
-*(Safe to re-run without deleting untracked `checkpoints/`, `logs/`, or `snapshots/`. `torch`, `torchvision`, `numpy`, `tqdm`, and `pytest` are already pre-installed on Kaggle.)*
+*(Note: `torch`, `torchvision`, `numpy`, `tqdm`, and `pytest` are already pre-installed on Kaggle.)*
 
 ### Cell 2 — Sanity Test Before Training (~20s)
 ```bash
-!python -m pytest -v tests/test_ssl_pipeline.py
+%%bash
+set -e
+python -m pytest -v tests/test_ssl_pipeline.py
 ```
-**Check:** All **6 tests pass**. Do not start training if any test fails.
+**Check:** Confirm **`6 passed`** (including `cnpm.data` imports). Do not start training if any test fails or errors.
 
 ### Cell 3 — Run Your Assigned Training Job(s)
-Example (Semegn's Day 0 critical-path baseline runs):
+Put `%%bash` and `set -e` at the top of the cell so you can paste commands directly without `!`:
 ```bash
-!python -m experiments.level_b --config configs/level_b_cifar100.yaml --method simclr --seed 0 --auto-resume
-!python -m experiments.level_b --config configs/level_b_stl10.yaml --method simclr --seed 0 --auto-resume
+%%bash
+set -e
+python -m experiments.level_b --config configs/level_b_cifar100.yaml --method simclr --seed 0 --auto-resume
+python -m experiments.level_b --config configs/level_b_stl10.yaml --method simclr --seed 0 --auto-resume
 ```
-* **First-epoch timing check:** Watch the first epoch printout:
+* **First-epoch timing check:** Run just 1–2 jobs first and watch the first epoch printout:
   `[cifar100_simclr_seed0] ep 001/100 | loss=... | XX.Xs | ...`
-  Multiply `XX.Xs` by `100` (CIFAR-100) or `50` (STL-10) plus ~30s for periodic probing to verify how many runs fit in one 12-hour Kaggle session and your 30-hour weekly quota.
+  Multiply `XX.Xs` by `100` (CIFAR-100) or `50` (STL-10) plus ~30s for periodic probing to see how many runs fit in one 12-hour Kaggle session and your 30-hour weekly quota.
 * **Do not queue more runs in one notebook than fit inside 11 hours**, so the notebook finishes cleanly and saves its outputs.
+* **Do NOT run Phase 2 (`--method bpso_cnpm`) yet** until Natnael & Welela merge `cnpm/engine/bpso_cnpm.py` (otherwise it raises `NotImplementedError`).
 
 ---
 
@@ -134,9 +148,16 @@ Verify every item below:
 
 ## 6. Copy-Paste Commands for All 4 Accounts
 
-### Account 1
+> **Important:**
+> * Each block below includes `%%bash` and `set -e` so you can paste it directly into a Kaggle code cell.
+> * **Split into multiple notebook sessions if needed** so no single session exceeds ~11 hours.
+> * **Run Phase 1 first.** Do **not** run Phase 2 (`--method bpso_cnpm`) until Natnael & Welela push `cnpm/engine/bpso_cnpm.py` and you re-run Cell 1B to pull it.
+
+### Account 1 — Phase 1 (Run Now; start with Priority 1 first)
 ```bash
-# Priority 1: Snapshots + CIFAR-100 SimCLR
+%%bash
+set -e
+# Priority 1: Snapshots + baseline SimCLR (run these two first and share snapshots!)
 python -m experiments.level_b --config configs/level_b_cifar100.yaml --method simclr --seed 0 --auto-resume
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method simclr --seed 0 --auto-resume
 
@@ -147,14 +168,19 @@ python -m experiments.level_b --config configs/level_b_cifar100.yaml --method ra
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method random_k --seed 0 --auto-resume
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method simclr --seed 1 --auto-resume
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method simclr --seed 2 --auto-resume
+```
 
-# Phase 2 (after engine merge)
+### Account 1 — Phase 2 (Day 2+ after engine merge)
+```bash
+%%bash
+set -e
 python -m experiments.level_b --config configs/level_b_cifar100.yaml --method bpso_cnpm --seed 0 --auto-resume
 ```
 
-### Account 2
+### Account 2 — Phase 1 (Run Now)
 ```bash
-# Phase 1
+%%bash
+set -e
 python -m experiments.level_b --config configs/level_b_cifar100.yaml --method random_k --seed 1 --auto-resume
 python -m experiments.level_b --config configs/level_b_cifar100.yaml --method random_k --seed 2 --auto-resume
 python -m experiments.level_b --config configs/level_b_cifar100.yaml --method topk --seed 0 --auto-resume
@@ -162,15 +188,20 @@ python -m experiments.level_b --config configs/level_b_cifar100.yaml --method to
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method topk --seed 0 --auto-resume
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method random_k --seed 1 --auto-resume
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method random_k --seed 2 --auto-resume
+```
 
-# Phase 2 (after engine merge)
+### Account 2 — Phase 2 (Day 2+ after engine merge)
+```bash
+%%bash
+set -e
 python -m experiments.level_b --config configs/level_b_cifar100.yaml --method bpso_cnpm --seed 1 --auto-resume
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method bpso_cnpm --seed 0 --auto-resume
 ```
 
-### Account 3
+### Account 3 — Phase 1 (Run Now)
 ```bash
-# Phase 1
+%%bash
+set -e
 python -m experiments.level_b --config configs/level_b_cifar100.yaml --method topk --seed 2 --auto-resume
 python -m experiments.level_b --config configs/level_b_cifar100.yaml --method dcl --seed 0 --auto-resume
 python -m experiments.level_b --config configs/level_b_cifar100.yaml --method dcl --seed 1 --auto-resume
@@ -178,15 +209,20 @@ python -m experiments.level_b --config configs/level_b_cifar100.yaml --method dc
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method dcl --seed 0 --auto-resume
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method topk --seed 1 --auto-resume
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method topk --seed 2 --auto-resume
+```
 
-# Phase 2 (after engine merge)
+### Account 3 — Phase 2 (Day 2+ after engine merge)
+```bash
+%%bash
+set -e
 python -m experiments.level_b --config configs/level_b_cifar100.yaml --method bpso_cnpm --seed 2 --auto-resume
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method bpso_cnpm --seed 1 --auto-resume
 ```
 
-### Account 4
+### Account 4 — Phase 1 (Run Now)
 ```bash
-# Phase 1
+%%bash
+set -e
 python -m experiments.level_b --config configs/level_b_cifar100.yaml --method hcl --seed 0 --auto-resume
 python -m experiments.level_b --config configs/level_b_cifar100.yaml --method hcl --seed 1 --auto-resume
 python -m experiments.level_b --config configs/level_b_cifar100.yaml --method hcl --seed 2 --auto-resume
@@ -195,7 +231,11 @@ python -m experiments.level_b --config configs/level_b_stl10.yaml --method dcl -
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method dcl --seed 2 --auto-resume
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method hcl --seed 1 --auto-resume
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method hcl --seed 2 --auto-resume
+```
 
-# Phase 2 (after engine merge)
+### Account 4 — Phase 2 (Day 2+ after engine merge)
+```bash
+%%bash
+set -e
 python -m experiments.level_b --config configs/level_b_stl10.yaml --method bpso_cnpm --seed 2 --auto-resume
 ```
