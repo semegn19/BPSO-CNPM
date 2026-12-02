@@ -37,14 +37,21 @@ On each Kaggle account, create a notebook with:
 * **Run mode:** Prefer **Save & Run All (Save Version)** for unattended background runs (up to **12 hours** per session, **~30 GPU hours/week** per account).
 
 ### Cell 1 — Clone Repo & Verify GPU
+*(Run directly from `/kaggle/working`—no `cd` needed. We move `.git` from `/tmp` because Kaggle's `/kaggle/working` already contains `.virtual_documents/`, which makes `git clone ... .` fail.)*
+```python
+import torch
+assert torch.cuda.is_available(), (
+    "NO GPU DETECTED! In Kaggle right sidebar -> Session options -> Accelerator, "
+    "select GPU P100 or GPU T4 x2 (note: 'nvidia-smi: command not found' also means GPU is OFF)."
+)
+print("GPU:", torch.cuda.get_device_name(0), "| torch:", torch.__version__, "| cuda:", torch.version.cuda)
+```
 ```bash
-!nvidia-smi
-!git clone https://github.com/<YOUR_ORG_OR_USER>/BPSO-CNPM.git
-%cd BPSO-CNPM
+!rm -rf /tmp/BPSO-CNPM .git && git clone https://github.com/semegn19/BPSO-CNPM.git /tmp/BPSO-CNPM && mv /tmp/BPSO-CNPM/.git . && git reset --hard HEAD && rm -rf /tmp/BPSO-CNPM
 !git rev-parse --short HEAD
 !pip install -q pyyaml
 ```
-*(Note: `torch`, `torchvision`, `numpy`, `tqdm`, and `pytest` are already pre-installed on Kaggle.)*
+*(Safe to re-run without deleting untracked `checkpoints/`, `logs/`, or `snapshots/`. `torch`, `torchvision`, `numpy`, `tqdm`, and `pytest` are already pre-installed on Kaggle.)*
 
 ### Cell 2 — Sanity Test Before Training (~20s)
 ```bash
@@ -68,8 +75,8 @@ Example (Semegn's Day 0 critical-path baseline runs):
 ## 3. Resuming Interrupted Kaggle Sessions
 
 If a notebook hits Kaggle's 12-hour limit or crashes mid-run:
-1. Click **Save Version -> Output -> New Dataset** (or download `/kaggle/working/BPSO-CNPM` outputs) from the stopped notebook version.
-2. In a new notebook session, add that output dataset via **Add Input**, copy `checkpoints/`, `logs/`, and `snapshots/` back into `/kaggle/working/BPSO-CNPM/`:
+1. Click **Save Version -> Output -> New Dataset** (or download `/kaggle/working` outputs) from the stopped notebook version.
+2. In a new notebook session, add that output dataset via **Add Input**, copy `checkpoints/`, `logs/`, and `snapshots/` back into `/kaggle/working/`:
    ```bash
    !cp -r /kaggle/input/<your-prev-output>/checkpoints ./
    !cp -r /kaggle/input/<your-prev-output>/logs ./

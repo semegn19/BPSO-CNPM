@@ -5,11 +5,12 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
-# Data, checkpoints, large artifacts
-data/
-datasets/
-checkpoints/
-snapshots/
+# Data, checkpoints, large artifacts (root-anchored so cnpm/data/ is tracked)
+/data/
+/datasets/
+/checkpoints/
+/checkpoints_tune/
+/snapshots/
 *.pt
 *.pth
 *.ckpt
