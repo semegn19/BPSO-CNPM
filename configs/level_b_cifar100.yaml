@@ -1,0 +1,50 @@
+dataset: cifar100
+data_dir: ./data
+batch_size: 256
+epochs: 100
+warmup_epochs: 10
+num_workers: 2
+val_split: false
+
+# Optimizer & SSL
+base_lr: 0.06
+momentum: 0.9
+weight_decay: 0.0005
+tau: 0.2
+proj_dim: 128
+amp: true
+deterministic: false
+
+# Subset & Debiased Baselines
+num_negatives: 32
+tau_plus: 0.01
+hcl_beta: 1.0
+
+# BPSO-CNPM Online Settings (Level B)
+pool_size: 128
+swarm_size: 20
+swarm_iters: 15
+w_max: 0.9
+w_min: 0.4
+c1: 2.0
+c2: 2.0
+v_max: 4.0
+stagnation_q: 5
+lambda_div: 0.5
+lambda_fn: 1.0
+lambda_cur: 1.0
+collision_knn_k: 10
+collision_delta: 0.5
+
+# Evaluation & Logging
+probe_epochs: 100
+probe_lr: 0.1
+knn_k: 200
+eval_every: 10
+ckpt_every: 10
+save_last_every: 5
+snapshot_epochs: [10, 50, 100]
+snapshot_samples: 5000
+log_dir: logs/level_b
+ckpt_dir: checkpoints
+snapshot_dir: snapshots
